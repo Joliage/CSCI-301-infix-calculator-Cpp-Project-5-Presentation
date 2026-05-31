@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Infix Expression Calculator — Stacks &amp; Exceptions (CSCI 301 Project 5)</title>
+  <style>
+    :root {
+      /* ===== Blue theme requested: #3944BC ===== */
+      --blue: #82EEFD;
+      --blue-bright: #82EEFD;
+      --blue-soft: #b9f5ff;
+      --bg: #04141a;
+      --bg2: #082630;
+      --panel: rgba(255,255,255,.05);
+      --panel-strong: rgba(255,255,255,.09);
+      --line: rgba(130,238,253,.24);
+      --text: #f3f5fc;
+      --muted: #aeb6d8;
+      --soft: #6f7aa8;
+      --green: #54d28c;
+      --gold: #f5b84b;
+      --coral: #ff7f6e;
+      --violet: #aa8cff;
+      --shadow: 0 24px 60px rgba(4,8,24,.5);
+      --radius: 9px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 0%, rgba(70,200,225,.30), transparent 38%),
+        radial-gradient(circle at 88% 10%, rgba(130,238,253,.16), transparent 32%),
+        radial-gradient(circle at 60% 100%, rgba(185,245,255,.10), transparent 42%),
+        linear-gradient(135deg, #04141a 0%, #07303d 55%, #03121a 100%);
+    }
+
+    button { font: inherit; color: inherit; }
+    .deck { height: 100vh; display: grid; grid-template-rows: 1fr auto; }
+    .slides { position: relative; min-height: 0; }
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: clamp(22px, 3.6vw, 54px);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(30px) scale(.985);
+      transition: opacity .28s ease, transform .28s ease;
+      overflow: hidden;
+    }
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+    }
+
+    .slide-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 14px;
+    }
+    .kicker {
+      margin: 0 0 8px;
+      color: var(--blue-soft);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
+    h1 { font-size: clamp(38px, 6vw, 78px); line-height: .96; max-width: 1000px; }
+    h2 { font-size: clamp(28px, 3.6vw, 50px); line-height: 1.02; }
+    h3 { font-size: clamp(17px, 1.9vw, 24px); }
+    p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.3vw, 19px); line-height: 1.5; }
+    .slide-no { color: var(--soft); font-weight: 800; font-size: 15px; white-space: nowrap; }
+
+    .content { min-height: 0; display: grid; gap: 16px; align-content: center; overflow: auto; }
+    .two { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: stretch; }
+    .three { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .split-wide { grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); }
+    .split-code { grid-template-columns: minmax(0,1.15fr) minmax(0,.85fr); }
+    .grid { display: grid; gap: 14px; min-width: 0; }
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      padding: clamp(15px, 1.9vw, 24px);
+      min-width: 0;
+    }
+    .panel h3 { margin-bottom: 9px; }
+    .panel p + p { margin-top: 9px; }
+    .accent-blue { border-color: rgba(130,238,253,.55); box-shadow: 0 0 0 1px rgba(130,238,253,.15), var(--shadow); }
+    .accent-green { border-color: rgba(84,210,140,.45); }
+    .accent-gold { border-color: rgba(245,184,75,.45); }
+    .accent-coral { border-color: rgba(255,127,110,.45); }
+    .accent-violet { border-color: rgba(185,245,255,.45); }
+
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+    .pill {
+      border: 1px solid var(--line);
+      background: rgba(70,200,225,.18);
+      border-radius: 999px;
+      padding: 8px 13px;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .pill.gold { background: rgba(245,184,75,.14); border-color: rgba(245,184,75,.4); }
+    .big-number {
+      display: block;
+      color: #fff;
+      font-size: clamp(30px, 4.4vw, 58px);
+      line-height: 1;
+      font-weight: 850;
+      margin-bottom: 6px;
+      background: linear-gradient(120deg, var(--blue-bright), var(--blue-soft));
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .label { color: var(--muted); font-size: 14px; line-height: 1.35; }
+    .list { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+    .list li {
+      position: relative;
+      padding-left: 22px;
+      color: var(--muted);
+      line-height: 1.42;
+      font-size: clamp(14px, 1.2vw, 18px);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: .55em;
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--blue-bright);
+      box-shadow: 0 0 16px rgba(130,238,253,.7);
+    }
+    .list.green li::before { background: var(--green); box-shadow: 0 0 16px rgba(84,210,140,.6); }
+    .list.coral li::before { background: var(--coral); box-shadow: 0 0 16px rgba(255,127,110,.6); }
+
+    /* ===== Code blocks ===== */
+    .code {
+      font-family: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      background: rgba(3,6,18,.66);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      color: #dfe4ff;
+      font-size: clamp(11.5px, 1vw, 14.5px);
+      line-height: 1.5;
+      white-space: pre;
+      overflow: auto;
+      max-height: 100%;
+      tab-size: 2;
+    }
+    .code .cm { color: #6f7aa8; font-style: italic; }
+    .code .kw { color: #8a93ee; font-weight: 700; }
+    .code .fn { color: #54d28c; }
+    .code .str { color: #f5b84b; }
+    .code .num { color: #ff9f8e; }
+    .code .hl { background: rgba(84,210,140,.16); display: inline-block; width: 100%; }
+    .code .bad { background: rgba(255,127,110,.14); display: inline-block; width: 100%; }
+
+    .tag {
+      display: inline-block;
+      font-size: 12px; font-weight: 800; letter-spacing: .04em;
+      padding: 4px 9px; border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .tag.fix { background: rgba(84,210,140,.16); color: #97e9bd; border: 1px solid rgba(84,210,140,.5); }
+    .tag.bug { background: rgba(255,127,110,.14); color: #ffb3a6; border: 1px solid rgba(255,127,110,.5); }
+    .tag.blue { background: rgba(130,238,253,.18); color: var(--blue-soft); border: 1px solid rgba(130,238,253,.5); }
+
+    /* ===== Pipeline / steps ===== */
+    .pipeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: stretch; }
+    .step {
+      border: 1px solid var(--line);
+      background: rgba(70,200,225,.1);
+      border-radius: var(--radius);
+      padding: 14px;
+      min-height: 108px;
+      position: relative;
+    }
+    .step .nx { color: var(--blue-bright); font-weight: 850; font-size: 13px; }
+    .step strong { display: block; margin: 5px 0 7px; color: var(--text); }
+    .step span { color: var(--muted); font-size: 13.5px; line-height: 1.35; }
+
+    .table { width: 100%; border-collapse: collapse; color: var(--muted); font-size: clamp(13px, 1.1vw, 16.5px); }
+    .table th, .table td { text-align: left; border-bottom: 1px solid var(--line); padding: 11px 10px; vertical-align: top; }
+    .table th { color: var(--text); }
+    .table code { color: var(--blue-soft); font-family: "Cascadia Code", Consolas, monospace; font-size: .92em; }
+
+    /* ===== Interactive demo shell ===== */
+    .demo-stage {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(3,6,18,.4);
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+      min-height: 0;
+    }
+    .controls-row { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
+    .action-btn {
+      border: 1px solid rgba(130,238,253,.5);
+      background: rgba(70,200,225,.22);
+      border-radius: 999px;
+      padding: 9px 16px;
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 750;
+      transition: background .18s ease, transform .12s ease, border-color .18s ease;
+    }
+    .action-btn:hover { background: rgba(70,200,225,.4); border-color: var(--blue-bright); }
+    .action-btn:active { transform: translateY(1px); }
+    .action-btn.ghost { background: rgba(255,255,255,.04); border-color: var(--line); }
+    .action-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .pace { color: var(--soft); font-size: 13px; display: flex; align-items: center; gap: 7px; }
+    input[type="range"] { accent-color: var(--blue-bright); }
+
+    /* ===== Ring viz ===== */
+    .ring-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; min-height: 0; }
+    svg.ring { width: 100%; height: 100%; min-height: 300px; display: block; }
+    .node-circle { transition: fill .25s ease, stroke .25s ease; }
+    .log {
+      font-family: "Cascadia Code", Consolas, monospace;
+      background: rgba(3,6,18,.7);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      overflow: auto;
+      color: #cfd6ff;
+      min-height: 220px;
+      max-height: 340px;
+    }
+    .log .ev-elect { color: var(--blue-soft); }
+    .log .ev-coord { color: var(--gold); }
+    .log .ev-ok { color: var(--green); }
+    .log .ev-wait { color: var(--coral); }
+    .log .ev-sys { color: var(--soft); }
+    .log .ev-rel { color: var(--violet); }
+    .log b { color: #fff; }
+
+    /* ===== Philosophers table viz ===== */
+    .phil-board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
+    .phil {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255,255,255,.04);
+      padding: 12px 10px;
+      text-align: center;
+      transition: all .25s ease;
+    }
+    .phil .pname { font-weight: 850; color: var(--text); font-size: 15px; }
+    .phil .pstate { font-size: 12.5px; margin-top: 6px; font-weight: 700; letter-spacing: .03em; }
+    .phil.thinking { border-color: rgba(130,238,253,.35); }
+    .phil.thinking .pstate { color: var(--blue-soft); }
+    .phil.hungry { border-color: rgba(245,184,75,.55); background: rgba(245,184,75,.08); }
+    .phil.hungry .pstate { color: var(--gold); }
+    .phil.eating { border-color: rgba(84,210,140,.65); background: rgba(84,210,140,.13); box-shadow: 0 0 22px rgba(84,210,140,.25); }
+    .phil.eating .pstate { color: var(--green); }
+    .forks { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
+    .fork { font-size: 15px; opacity: .35; transition: opacity .2s ease, transform .2s ease; }
+    .fork.held { opacity: 1; transform: scale(1.15); }
+    .stat-strip { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+    .stat-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 13px; background: rgba(70,200,225,.1); }
+    .stat-box .sv { font-size: 26px; font-weight: 850; color: #fff; }
+    .stat-box .sl { font-size: 12px; color: var(--muted); }
+
+    .note { font-size: 13px; color: var(--soft); line-height: 1.45; }
+    .callout {
+      border-left: 3px solid var(--blue-bright);
+      background: rgba(70,200,225,.1);
+      padding: 11px 14px;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      color: var(--muted);
+      font-size: clamp(14px,1.2vw,17px);
+      line-height: 1.45;
+    }
+    .callout.green { border-left-color: var(--green); background: rgba(84,210,140,.09); }
+
+    .out-term {
+      font-family: "Cascadia Code", Consolas, monospace;
+      background: #04060f;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-size: clamp(11px,.95vw,13.5px);
+      line-height: 1.5;
+      white-space: pre;
+      overflow: auto;
+      color: #d7ddff;
+      max-height: 100%;
+    }
+    .out-term .h { color: var(--blue-soft); }
+    .out-term .ok { color: var(--green); font-weight: 700; }
+    .out-term .wait { color: var(--coral); }
+    .out-term .rel { color: var(--gold); }
+    .out-term .sys { color: var(--soft); }
+
+    /* ===== Controls bar ===== */
+    .controls {
+      height: 66px;
+      border-top: 1px solid var(--line);
+      background: rgba(4,6,16,.5);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 16px;
+      align-items: center;
+      padding: 0 clamp(16px, 3vw, 36px);
+    }
+    .nav-btn {
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(130,238,253,.5);
+      background: rgba(70,200,225,.18);
+      cursor: pointer;
+      transition: background .15s ease;
+    }
+    .nav-btn:hover { background: rgba(70,200,225,.4); }
+    .progress { height: 6px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+    .progress span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--blue-bright), var(--blue-soft)); }
+    .counter { color: var(--muted); font-weight: 800; min-width: 60px; text-align: right; }
+    .dots { display: flex; gap: 6px; justify-content: center; margin-top: 9px; flex-wrap: wrap; }
+    .dot-nav { width: 8px; height: 8px; border: 0; padding: 0; border-radius: 50%; background: rgba(255,255,255,.22); cursor: pointer; }
+    .dot-nav.active { background: var(--blue-bright); }
+
+    @media (max-width: 950px) {
+      body { overflow: auto; }
+      html, body, .deck { min-height: 100%; height: auto; }
+      .slides { min-height: calc(100vh - 66px); }
+      .slide { position: relative; display: none; min-height: calc(100vh - 66px); }
+      .slide.active { display: grid; }
+      .two, .three, .split-wide, .split-code, .pipeline, .ring-wrap, .phil-board, .stat-strip { grid-template-columns: 1fr; }
+      .slide-head { flex-direction: column; }
+      .controls { position: sticky; bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck">
+    <main class="slides" id="slides">
+      <!-- ===== Slide 1: Title ===== -->
+      <section class="slide active">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">CSCI 301 · Computer Science II · Project 5</p>
+            <h1>Infix Expression Calculator</h1>
+            <div class="hero-meta">
+              <span class="pill">Stacks</span>
+              <span class="pill">Infix &rarr; postfix</span>
+              <span class="pill">C++ exceptions</span>
+              <span class="pill gold">Fall 2026</span>
+            </div>
+          </div>
+          <div class="slide-no">01 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>What this project does</h3>
+            <p>Builds a class of infix calculators that evaluate arithmetic expressions with single-digit operands, the operators <b style="color:var(--blue-soft)">+ − * /</b>, and parentheses — entirely with <b style="color:var(--blue-soft)">stacks</b>.</p>
+            <p>An expression is validated, converted from infix to postfix, then evaluated. A link-based stack with <b>exceptions</b> powers every step.</p>
+          </div>
+          <div class="grid three">
+            <div class="panel"><span class="big-number">2</span><span class="label">stack algorithms: convert, then evaluate</span></div>
+            <div class="panel"><span class="big-number">6</span><span class="label">required class members (private + public)</span></div>
+            <div class="panel"><span class="big-number">0</span><span class="label">warnings — clean build, validated input</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 2: The problem ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Problem Description</p>
+            <h2>Evaluating Arithmetic by Stack</h2>
+          </div>
+          <div class="slide-no">02 / 16</div>
+        </header>
+        <div class="content two">
+          <div class="panel accent-blue">
+            <h3>The expressions</h3>
+            <ul class="list">
+              <li><b>Single-digit operands</b> (0–9).</li>
+              <li>Operators <code>+ − * /</code> and <b>parentheses</b>.</li>
+              <li><b>No unary operators</b>, no embedded spaces.</li>
+              <li>Input is <b>not</b> assumed valid — the user re-enters if it is malformed or unbalanced.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel accent-green">
+              <h3>Why two stacks of work</h3>
+              <p>Humans read <b>infix</b> (<code>2+3*4</code>), but it is awkward to evaluate directly because of precedence and parentheses. Converting to <b>postfix</b> first makes evaluation a simple stack walk.</p>
+            </div>
+            <div class="callout">Three objectives: evaluate expressions with stacks, handle errors with C++ <b>exceptions</b>, and analyze the design of the finished system.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 3: infix vs postfix ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Background</p>
+            <h2>Infix vs. Postfix</h2>
+          </div>
+          <div class="slide-no">03 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel" style="display:grid;align-content:center">
+            <svg viewBox="0 0 440 240" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;max-height:230px">
+              <g font-family="Cascadia Code, monospace">
+                <text x="20" y="40" font-size="13" fill="#b9f5ff" font-family="Inter,sans-serif" font-weight="700">Infix (what we type):</text>
+                <text x="20" y="72" font-size="22" fill="#fff">2 + 3 * 4</text>
+                <text x="20" y="98" font-size="11" fill="#9aa1ad">operators sit between operands; needs precedence rules</text>
+
+                <line x1="20" y1="120" x2="420" y2="120" stroke="rgba(130,238,253,.25)" stroke-width="1"/>
+
+                <text x="20" y="152" font-size="13" fill="#82EEFD" font-family="Inter,sans-serif" font-weight="700">Postfix (what we evaluate):</text>
+                <text x="20" y="184" font-size="22" fill="#fff">2 3 4 * +</text>
+                <text x="20" y="210" font-size="11" fill="#9aa1ad">no parentheses, no precedence — just scan left to right</text>
+              </g>
+            </svg>
+          </div>
+          <div class="grid">
+            <div class="panel accent-blue">
+              <h3>Postfix needs no parentheses</h3>
+              <p>In postfix (also called Reverse Polish Notation), an operator comes right after its two operands. Precedence is already "baked in" by the order, so evaluation never needs to look ahead or track brackets.</p>
+            </div>
+            <div class="callout green">Both steps use the Chapter 6 stack algorithms: a stack of <b>operators</b> to convert, then a stack of <b>values</b> to evaluate.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 4: class design ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">System Design</p>
+            <h2>The Calculator Class</h2>
+          </div>
+          <div class="slide-no">04 / 16</div>
+        </header>
+        <div class="content two">
+          <div class="panel accent-blue">
+            <h3>Private members</h3>
+            <ul class="list">
+              <li>a <code>string</code> holding the infix expression.</li>
+              <li><code>isWellFormed</code> — checks valid structure.</li>
+              <li><code>checkBrace</code> — checks balanced parentheses.</li>
+              <li><code>toPostfix</code> — infix &rarr; postfix.</li>
+              <li><code>precedence</code> — operator ranking.</li>
+              <li><code>evaluatePostfix</code> — computes the result.</li>
+            </ul>
+          </div>
+          <div class="panel accent-green">
+            <h3>Public members</h3>
+            <ul class="list green">
+              <li>a <b>default constructor</b>.</li>
+              <li><code>setExpression(exp)</code> — validates with <code>checkBrace</code> <b>and</b> <code>isWellFormed</code> first, stores only if valid, and <b>returns bool</b>.</li>
+              <li><code>evaluate()</code> — <b>no parameters</b>; converts the stored expression to postfix, then evaluates it.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 5: the stack ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">The Engine</p>
+            <h2>Link-Based Stack with Exceptions</h2>
+          </div>
+          <div class="slide-no">05 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>A stack of linked nodes</h3>
+            <p>The <code>LinkedStack&lt;ItemType&gt;</code> stores items in a chain of nodes with a <code>topPtr</code>. Push and pop work only at the top — exactly what both algorithms need.</p>
+            <p style="margin-top:9px">It is used two ways: as a <code>LinkedStack&lt;char&gt;</code> for operators and parentheses, and as a <code>LinkedStack&lt;double&gt;</code> for operand values.</p>
+          </div>
+          <div class="grid">
+            <div class="panel accent-coral">
+              <h3>Exceptions, not crashes</h3>
+              <p><code>peek()</code> on an empty stack <b>throws</b> a <code>PrecondViolatedExcep</code> instead of dereferencing a null pointer — the error-handling objective of the assignment.</p>
+            </div>
+            <div class="callout">A fix carried over from the original: the deprecated <code>throw(PrecondViolatedExcep)</code> exception specification was removed so the code compiles cleanly under modern C++.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 6: checkBrace ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Validation · Step 1</p>
+            <h2>checkBrace — Balanced Parentheses</h2>
+          </div>
+          <div class="slide-no">06 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="grid">
+            <div class="panel accent-blue">
+              <h3>The Chapter 6 algorithm</h3>
+              <ul class="list">
+                <li>Scan left to right; <b>push</b> on every <code>(</code>.</li>
+                <li>On every <code>)</code>, <b>pop</b> a matching <code>(</code>.</li>
+                <li>A <code>)</code> with an empty stack &rarr; <b>unbalanced</b>.</li>
+                <li>Balanced only if the stack ends <b>empty</b>.</li>
+              </ul>
+            </div>
+            <div class="callout green">Catches both <code>(2+3</code> (stack not empty at the end) and <code>2)</code> (a <code>)</code> with nothing to match).</div>
+          </div>
+          <div class="panel" style="display:grid;align-content:center">
+            <svg viewBox="0 0 420 230" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;max-height:220px">
+              <g font-family="Cascadia Code, monospace" font-size="12">
+                <text x="10" y="22" fill="#b9f5ff" font-size="12" font-family="Inter,sans-serif" font-weight="700">((1+2)*3) — scanning:</text>
+                <text x="14" y="48" fill="#fff" font-size="16" letter-spacing="6">( ( 1 + 2 ) * 3 )</text>
+
+                <!-- stack states -->
+                <text x="14" y="86" fill="#9aa1ad">push ( → stack: (</text>
+                <text x="14" y="108" fill="#9aa1ad">push ( → stack: ( (</text>
+                <text x="14" y="130" fill="#82EEFD">) pops → stack: (</text>
+                <text x="14" y="152" fill="#9aa1ad">... * 3 ...</text>
+                <text x="14" y="174" fill="#82EEFD">) pops → stack: (empty)</text>
+                <text x="14" y="204" fill="#54d28c" font-weight="700" font-family="Inter,sans-serif">stack empty at end → balanced ✓</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 7: isWellFormed ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Validation · Step 2</p>
+            <h2>isWellFormed — Valid Structure</h2>
+          </div>
+          <div class="slide-no">07 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>Operands and operators must alternate</h3>
+            <p>Tracking whether the next token should be an <b>operand</b> (a digit or <code>(</code>) or an <b>operator</b> catches every malformed case:</p>
+            <ul class="list" style="margin-top:10px">
+              <li>two operands in a row &rarr; reject.</li>
+              <li>a leading or doubled operator (<code>+5</code>, <code>2++3</code>) &rarr; reject.</li>
+              <li>empty parentheses <code>()</code> &rarr; reject.</li>
+              <li>must end on an operand or <code>)</code>.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel accent-coral">
+              <h3><span class="tag bug">old gap</span> No such check</h3>
+              <p>The original code had no well-formed check at all (it was commented out), so it would happily try to evaluate nonsense and crash.</p>
+            </div>
+            <div class="callout green">Now <code>setExpression</code> rejects <code>2++3</code>, <code>+5</code>, <code>()</code>, and <code>5(3)</code> — and asks the user to re-enter.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 8: precedence + toPostfix ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Conversion</p>
+            <h2>Precedence &amp; the toPostfix Algorithm</h2>
+          </div>
+          <div class="slide-no">08 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>Infix &rarr; postfix with an operator stack</h3>
+            <ul class="list">
+              <li><b>Operand</b> (digit) &rarr; append straight to the output.</li>
+              <li><b>(</b> &rarr; push onto the operator stack.</li>
+              <li><b>Operator</b> &rarr; first pop operators of <b>equal or higher</b> precedence, then push it.</li>
+              <li><b>)</b> &rarr; pop to the output until the matching <code>(</code>, then discard the <code>(</code>.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel">
+              <h3>Precedence table</h3>
+              <table class="table" style="margin:0">
+                <thead><tr><th>Operator</th><th>Precedence</th></tr></thead>
+                <tbody>
+                  <tr><td><code>* /</code></td><td><b>2</b> (higher)</td></tr>
+                  <tr><td><code>+ −</code></td><td><b>1</b> (lower)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="callout green">A fix over the original: precedence now ranks <code>* /</code> <b>above</b> <code>+ −</code> (the original gave them 1 and 0 and never returned a value in the default case).</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 9: LIVE infix->postfix ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Interactive · Runs in this slide</p>
+            <h2>Run the Infix &rarr; Postfix Converter</h2>
+          </div>
+          <div class="slide-no">09 / 16</div>
+        </header>
+        <div class="content">
+          <div class="demo-stage">
+            <p class="note" style="margin:0 0 2px">This runs the <b>same conversion as the C++ <code>toPostfix</code></b>: operands go to the output, operators use the precedence rule, and parentheses are handled with the operator stack. Watch the stack and output build as it scans.</p>
+            <div class="controls-row" style="gap:14px;align-items:flex-end">
+              <div>
+                <div style="font-size:12px;color:var(--soft);font-weight:700;margin-bottom:4px">INFIX EXPRESSION</div>
+                <input id="cvExpr" type="text" value="2+3*4" style="width:180px">
+              </div>
+              <div style="display:flex;gap:6px">
+                <button class="action-btn" id="cvRun">▶ Convert</button>
+                <button class="action-btn ghost" id="cvEx1">(2+3)*4</button>
+                <button class="action-btn ghost" id="cvEx2">9-3*2</button>
+                <button class="action-btn ghost" id="cvReset">Reset</button>
+              </div>
+              <span class="pace">Speed <input type="range" id="cvSpeed" min="150" max="1000" value="480" style="width:110px"></span>
+              <span class="tag blue" id="cvStatus">idle</span>
+            </div>
+            <div class="ring-wrap" style="grid-template-columns:1fr 1fr">
+              <div class="panel" style="min-height:0">
+                <h3 style="margin-bottom:8px">Scanning</h3>
+                <div id="cvScan" style="font-family:'Cascadia Code',monospace;font-size:22px;letter-spacing:6px;color:#fff;min-height:34px"></div>
+                <h3 style="margin:14px 0 6px">Operator stack</h3>
+                <div id="cvStack" style="display:flex;gap:5px;min-height:42px;align-items:center"></div>
+                <h3 style="margin:14px 0 6px">Postfix output</h3>
+                <div id="cvOut" style="font-family:'Cascadia Code',monospace;font-size:20px;letter-spacing:4px;color:var(--blue-soft);min-height:30px"></div>
+              </div>
+              <div class="log" id="cvLog" style="min-height:240px;max-height:340px"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 10: evaluatePostfix ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Evaluation</p>
+            <h2>The evaluatePostfix Algorithm</h2>
+          </div>
+          <div class="slide-no">10 / 16</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>One scan, a stack of values</h3>
+            <ul class="list">
+              <li><b>Operand</b> (digit) &rarr; push its <b>numeric value</b> onto the value stack.</li>
+              <li><b>Operator</b> &rarr; pop the top two values (<code>operand2</code> then <code>operand1</code>), apply the operator, and push the result back.</li>
+              <li>When the scan ends, the single value left on the stack is the answer.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel accent-coral">
+              <h3><span class="tag bug">old bug</span> Pushing characters</h3>
+              <p>The original pushed the <b>character</b> <code>'2'</code> (ASCII 50) instead of the number 2, and used <code>=</code> instead of <code>==</code> in its digit test — producing garbage like <code>6.9e-310</code>.</p>
+            </div>
+            <div class="panel accent-green">
+              <h3><span class="tag fix">fix</span> <code>ch − '0'</code> on a double stack</h3>
+              <p>Now each digit is converted with <code>ch - '0'</code> and pushed onto a <code>LinkedStack&lt;double&gt;</code>, so the arithmetic is correct.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 11: LIVE evaluator ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Interactive · Runs in this slide</p>
+            <h2>Run the Postfix Evaluator</h2>
+          </div>
+          <div class="slide-no">11 / 16</div>
+        </header>
+        <div class="content">
+          <div class="demo-stage">
+            <p class="note" style="margin:0 0 2px">Enter an infix expression — it is converted to postfix, then this runs the <b>same evaluation as the C++ <code>evaluatePostfix</code></b>: push values, and on each operator pop two and push the result. The value stack is shown at every step.</p>
+            <div class="controls-row" style="gap:14px;align-items:flex-end">
+              <div>
+                <div style="font-size:12px;color:var(--soft);font-weight:700;margin-bottom:4px">INFIX EXPRESSION</div>
+                <input id="evExpr" type="text" value="9-3*2" style="width:180px">
+              </div>
+              <div style="display:flex;gap:6px">
+                <button class="action-btn" id="evRun">▶ Evaluate</button>
+                <button class="action-btn ghost" id="evEx1">((1+2)*3-4)/2</button>
+                <button class="action-btn ghost" id="evReset">Reset</button>
+              </div>
+              <span class="pace">Speed <input type="range" id="evSpeed" min="150" max="1100" value="540" style="width:110px"></span>
+              <span class="tag blue" id="evStatus">idle</span>
+            </div>
+            <div class="ring-wrap" style="grid-template-columns:1fr 1fr">
+              <div class="panel" style="min-height:0">
+                <div style="font-size:13px;color:var(--soft)">postfix: <span id="evPostfix" style="color:var(--blue-soft);font-family:'Cascadia Code',monospace;font-size:16px;letter-spacing:3px"></span></div>
+                <h3 style="margin:14px 0 6px">Reading</h3>
+                <div id="evScan" style="font-family:'Cascadia Code',monospace;font-size:22px;letter-spacing:5px;color:#fff;min-height:32px"></div>
+                <h3 style="margin:14px 0 6px">Value stack (top → bottom)</h3>
+                <div id="evStack" style="display:flex;flex-direction:column-reverse;gap:5px;min-height:120px;align-items:flex-start"></div>
+                <div id="evResult" style="margin-top:12px;font-size:20px;font-weight:800;color:var(--muted)">—</div>
+              </div>
+              <div class="log" id="evLog" style="min-height:240px;max-height:340px"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 12: setExpression flow ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Putting It Together</p>
+            <h2>The setExpression Validation Flow</h2>
+          </div>
+          <div class="slide-no">12 / 16</div>
+        </header>
+        <div class="content">
+          <div class="pipeline" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+            <div class="step"><span class="nx">INPUT &rarr;</span><strong>User enters expression</strong><span>main reads an infix string from the user.</span></div>
+            <div class="step"><span class="nx">CHECK 1 &rarr;</span><strong>checkBrace</strong><span>Parentheses balanced? If not, <code>setExpression</code> returns false.</span></div>
+            <div class="step"><span class="nx">CHECK 2 &rarr;</span><strong>isWellFormed</strong><span>Structure valid? If not, returns false.</span></div>
+            <div class="step"><span class="nx">STORE</span><strong>Save &amp; return true</strong><span>Only a valid expression reaches the data member.</span></div>
+          </div>
+          <div class="two" style="display:grid;gap:14px;margin-top:6px">
+            <div class="panel accent-green">
+              <h3>The required contract</h3>
+              <p><code>setExpression</code> must call checkBrace <b>and</b> isWellFormed <b>before</b> storing, and return a <code>bool</code> — exactly as the assignment specifies. <code>main</code> loops on that bool to re-prompt.</p>
+            </div>
+            <div class="panel accent-coral">
+              <h3><span class="tag fix">fixed</span> Was void &amp; blind</h3>
+              <p>The original <code>setExpression</code> returned <code>void</code> and stored whatever it was given, with the brace check done loosely in <code>main</code>. Now validation lives where the spec wants it.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 13: bugs fixed ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Debugging Report</p>
+            <h2>What Was Wrong &amp; Fixed</h2>
+          </div>
+          <div class="slide-no">13 / 16</div>
+        </header>
+        <div class="content">
+          <div class="panel">
+            <table class="table">
+              <thead><tr><th style="width:28%">Bug</th><th style="width:38%">Symptom</th><th>Fix</th></tr></thead>
+              <tbody>
+                <tr><td><span class="tag bug">1</span> Digit test in toPostfix</td><td><code>case 1..9</code> compared the char to ints 1–9, so digits were never recognized and dropped.</td><td>Detect digits with <code>isdigit()</code>; append the operand.</td></tr>
+                <tr><td><span class="tag bug">2</span> evaluate used <code>=</code></td><td><code>(ch = 5)</code> assigned instead of comparing, and compared char to int — pure garbage output.</td><td>Rewrote with <code>isdigit()</code> and correct logic.</td></tr>
+                <tr><td><span class="tag bug">3</span> Pushed chars, not values</td><td>Stored <code>'2'</code> (ASCII 50) on a char stack; math was meaningless.</td><td>Push <code>ch - '0'</code> onto a <code>LinkedStack&lt;double&gt;</code>.</td></tr>
+                <tr><td><span class="tag bug">4</span> No isWellFormed</td><td>Malformed input was evaluated anyway, risking a crash.</td><td>Added a real well-formed check; <code>setExpression</code> calls it.</td></tr>
+                <tr><td><span class="tag bug">5</span> setExpression void</td><td>Didn't validate and returned nothing, against the spec.</td><td>Validates (brace + well formed), stores, returns <code>bool</code>.</td></tr>
+                <tr><td><span class="tag bug">6</span> main ran once</td><td>No loop and no re-prompt on bad input.</td><td>Loops until the user quits; re-prompts on invalid input.</td></tr>
+                <tr><td><span class="tag bug">7</span> precedence / deprecated throw</td><td><code>* /</code> not above <code>+ −</code>; no default return; deprecated <code>throw()</code> spec.</td><td>Correct precedence (2 vs 1); removed the throw spec.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout green">After the fixes, the program compiles with <code>g++ -std=c++11 -Wall</code> (zero warnings) and evaluates every test expression correctly.</div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 14: calculator code ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Code Listing · Calculator.cpp</p>
+            <h2>toPostfix &amp; evaluatePostfix <span class="tag fix">corrected</span></h2>
+          </div>
+          <div class="slide-no">14 / 16</div>
+        </header>
+        <div class="content split-code">
+          <div class="code" id="codeCalc"></div>
+          <div class="grid">
+            <div class="panel accent-blue">
+              <h3>toPostfix</h3>
+              <p>Operands stream to the output; operators respect precedence; parentheses bound the popping. Uses a <code>LinkedStack&lt;char&gt;</code>.</p>
+            </div>
+            <div class="panel accent-green">
+              <h3>evaluatePostfix</h3>
+              <p>Pushes <code>ch - '0'</code> for digits, pops two values per operator, and pushes the result onto a <code>LinkedStack&lt;double&gt;</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 15: real output ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Verified Output</p>
+            <h2>Real Compiled Run</h2>
+          </div>
+          <div class="slide-no">15 / 16</div>
+        </header>
+        <div class="content two" style="align-content:start">
+          <div class="out-term" style="max-height:560px">Infix Expression Calculator
+(single-digit operands; + - * / and parens)
+
+Enter an infix expression: <span class="h">9-3*2</span>
+  9-3*2 = <span class="ok">3</span>
+
+Evaluate another expression? (y/n): <span class="h">y</span>
+
+Enter an infix expression: <span class="h">(2+3)*4</span>
+  (2+3)*4 = <span class="ok">20</span>
+
+Evaluate another expression? (y/n): <span class="h">y</span>
+
+Enter an infix expression: <span class="h">2++3</span>
+  "2++3" is not a valid expression.
+  Please re-enter: <span class="h">8/2</span>
+  8/2 = <span class="ok">4</span>
+
+Thanks for using the infix calculator.</span></div>
+          <div class="grid" style="align-content:start;gap:12px">
+            <div class="panel accent-green">
+              <h3>Everything works</h3>
+              <ul class="list green">
+                <li><b>Precedence:</b> 9−3*2 = 3 (not 12).</li>
+                <li><b>Parentheses:</b> (2+3)*4 = 20.</li>
+                <li><b>Validation:</b> "2++3" is rejected and re-prompted.</li>
+                <li><b>Loop:</b> evaluates expression after expression until "n".</li>
+              </ul>
+            </div>
+            <div class="panel">
+              <h3>Test cases</h3>
+              <table class="table" style="margin:0">
+                <tbody>
+                  <tr><td><code>8/2</code></td><td>4</td></tr>
+                  <tr><td><code>((1+2)*3-4)/2</code></td><td>2.5</td></tr>
+                  <tr><td><code>1+2+3+4</code></td><td>10</td></tr>
+                  <tr><td><code>(2+3</code></td><td><span class="tag bug">re-enter</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 16: Summary ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Wrap-up</p>
+            <h2>Summary</h2>
+          </div>
+          <div class="slide-no">16 / 16</div>
+        </header>
+        <div class="content two">
+          <div class="panel accent-blue">
+            <h3>What we built</h3>
+            <ul class="list">
+              <li>A <b>Calculator class</b> with all six required members, validating then evaluating infix expressions.</li>
+              <li><b>checkBrace</b> + <b>isWellFormed</b> reject unbalanced and malformed input.</li>
+              <li><b>toPostfix</b> and <b>evaluatePostfix</b> — the two Chapter 6 stack algorithms.</li>
+              <li>A <b>link-based stack with exceptions</b> driving both passes.</li>
+              <li><b>Seven bug fixes</b> took the code from garbage output to correct results, plus a looping, re-prompting <code>main</code>.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel accent-green">
+              <h3>How to compile &amp; run</h3>
+              <p style="font-family:'Cascadia Code',Consolas,monospace;font-size:12.5px;color:#dfe4ff;line-height:1.7">g++ -std=c++11 mainCalculator.cpp -o calc<br>./calc</p>
+            </div>
+            <div class="callout green">Hand-in checklist: all source programs, a script file of the test runs, and a Word document with the design document, test data with an explanation, and a user document.</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <nav class="controls" aria-label="Presentation controls">
+      <button class="nav-btn" id="prev" aria-label="Previous slide">&lt;</button>
+      <div>
+        <div class="progress"><span id="progressBar"></span></div>
+        <div class="dots" id="dots"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="counter" id="counter">1 / 16</span>
+        <button class="nav-btn" id="next" aria-label="Next slide">&gt;</button>
+      </div>
+    </nav>
+  </div>
+  <script>
+  /* ===== NAVIGATION CORE ===== */
+  const slides = [...document.querySelectorAll(".slide")];
+  const dots = document.getElementById("dots");
+  const progressBar = document.getElementById("progressBar");
+  const counter = document.getElementById("counter");
+  let current = 0;
+
+  slides.forEach((slide, i) => {
+    const no = slide.querySelector(".slide-no");
+    if (no) no.textContent = `${String(i + 1).padStart(2, "0")} / ${slides.length}`;
+    const dot = document.createElement("button");
+    dot.className = "dot-nav" + (i === 0 ? " active" : "");
+    dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
+    dot.addEventListener("click", () => go(i));
+    dots.appendChild(dot);
+  });
+
+  function go(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((s, i) => s.classList.toggle("active", i === current));
+    [...dots.children].forEach((d, i) => d.classList.toggle("active", i === current));
+    progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+    counter.textContent = `${current + 1} / ${slides.length}`;
+    if (current !== 8 && typeof cvStop === "function") cvStop();
+    if (current !== 10 && typeof evStop === "function") evStop();
+  }
+  document.getElementById("prev").addEventListener("click", () => go(current - 1));
+  document.getElementById("next").addEventListener("click", () => go(current + 1));
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea") return;
+    if (["ArrowRight", "PageDown"].includes(e.key)) go(current + 1);
+    if (["ArrowLeft", "PageUp"].includes(e.key)) go(current - 1);
+    if (e.key === "Home") go(0);
+    if (e.key === "End") go(slides.length - 1);
+  });
+
+  /* ===== shared helpers (mirror the C++ Calculator) ===== */
+  const isDigit = c => c >= '0' && c <= '9';
+  const isOp = c => c === '+' || c === '-' || c === '*' || c === '/';
+  const prec = c => (c === '*' || c === '/') ? 2 : (c === '+' || c === '-') ? 1 : 0;
+
+  // pure (non-animated) toPostfix, identical logic to Calculator::toPostfix
+  function toPostfix(infix){
+    let out = "", stack = [];
+    for (const ch of infix){
+      if (isDigit(ch)) out += ch;
+      else if (ch === '(') stack.push(ch);
+      else if (isOp(ch)){
+        while (stack.length && stack[stack.length-1] !== '(' && prec(ch) <= prec(stack[stack.length-1]))
+          out += stack.pop();
+        stack.push(ch);
+      } else if (ch === ')'){
+        while (stack.length && stack[stack.length-1] !== '(') out += stack.pop();
+        if (stack.length) stack.pop();
+      }
+    }
+    while (stack.length) out += stack.pop();
+    return out;
+  }
+
+  /* =========================================================
+     SLIDE 9 — LIVE infix -> postfix (animated toPostfix)
+  ========================================================= */
+  const cvExpr=document.getElementById("cvExpr"), cvScan=document.getElementById("cvScan"),
+        cvStack=document.getElementById("cvStack"), cvOut=document.getElementById("cvOut"),
+        cvLog=document.getElementById("cvLog"), cvStatus=document.getElementById("cvStatus"),
+        cvSpeed=document.getElementById("cvSpeed");
+  let cvRunning=false, cvTimer=null;
+
+  function cvLogLine(html, cls){ const d=document.createElement("div"); if(cls)d.className=cls; d.innerHTML=html; cvLog.appendChild(d); cvLog.scrollTop=cvLog.scrollHeight; }
+  function cvRenderStack(stk, hi){
+    cvStack.innerHTML = stk.length ? stk.map((s,i)=>`<span style="min-width:30px;text-align:center;padding:7px 9px;border-radius:6px;background:${i===stk.length-1&&hi?'rgba(130,238,253,.35)':'rgba(70,200,225,.16)'};border:1px solid rgba(130,238,253,.6);color:#fff;font-family:'Cascadia Code',monospace;font-weight:700">${s}</span>`).join("")
+      : `<span style="color:var(--soft);font-family:'Cascadia Code',monospace">(empty)</span>`;
+  }
+  function cvRenderScan(expr, idx){
+    cvScan.innerHTML = [...expr].map((c,i)=>`<span style="color:${i===idx?'#82EEFD':i<idx?'#6f7aa8':'#fff'};${i===idx?'text-shadow:0 0 12px rgba(130,238,253,.9)':''}">${c}</span>`).join("");
+  }
+  function cvStop(){ cvRunning=false; if(cvTimer){clearTimeout(cvTimer);cvTimer=null;} const b=document.getElementById("cvRun"); if(b)b.disabled=false; }
+  function cvReset(){ cvStop(); cvLog.innerHTML=""; cvOut.textContent=""; cvStack.innerHTML=""; cvScan.textContent=""; cvStatus.textContent="idle"; cvStatus.className="tag blue"; cvRenderStack([],false); }
+  async function cvConvert(expr){
+    if(cvRunning) return;
+    cvReset(); cvRunning=true; document.getElementById("cvRun").disabled=true;
+    cvStatus.textContent="converting…"; cvStatus.className="tag blue";
+    const delay=()=>new Promise(r=>cvTimer=setTimeout(r,parseInt(cvSpeed.value)));
+    let out="", stack=[];
+    cvLogLine(`<span class="ev-elect">convert "${expr}" to postfix</span>`,"ev-elect");
+    for(let i=0;i<expr.length;i++){
+      if(!cvRunning) return;
+      const ch=expr[i]; cvRenderScan(expr,i);
+      if(isDigit(ch)){ out+=ch; cvOut.textContent=out; cvLogLine(`'${ch}' is an operand → output`,"ev-ok"); }
+      else if(ch==='('){ stack.push(ch); cvLogLine(`'(' → push`,"ev-sys"); }
+      else if(isOp(ch)){
+        while(stack.length && stack[stack.length-1]!=='(' && prec(ch)<=prec(stack[stack.length-1])){
+          out+=stack.pop(); cvOut.textContent=out;
+        }
+        stack.push(ch); cvLogLine(`'${ch}' (prec ${prec(ch)}) → pop higher/equal, then push`,"ev-sys");
+      } else if(ch===')'){
+        while(stack.length && stack[stack.length-1]!=='('){ out+=stack.pop(); cvOut.textContent=out; }
+        if(stack.length) stack.pop();
+        cvLogLine(`')' → pop to output until '('`,"ev-sys");
+      }
+      cvRenderStack(stack,true); await delay(); if(!cvRunning) return;
+    }
+    cvRenderScan(expr,-1);
+    while(stack.length){ out+=stack.pop(); cvOut.textContent=out; cvRenderStack(stack,true); cvLogLine(`pop remaining operator`,"ev-sys"); await delay(); if(!cvRunning) return; }
+    cvLogLine(`<span class="ev-ok">postfix = ${out}</span>`,"ev-ok");
+    cvStatus.textContent="done ✓"; cvStatus.className="tag fix"; cvStop();
+  }
+  document.getElementById("cvRun").addEventListener("click", ()=>cvConvert((cvExpr.value||"").replace(/\s+/g,"")));
+  document.getElementById("cvEx1").addEventListener("click", ()=>{cvExpr.value="(2+3)*4"; cvConvert("(2+3)*4");});
+  document.getElementById("cvEx2").addEventListener("click", ()=>{cvExpr.value="9-3*2"; cvConvert("9-3*2");});
+  document.getElementById("cvReset").addEventListener("click", cvReset);
+  cvExpr.addEventListener("keydown", e=>{ if(e.key==="Enter") cvConvert((cvExpr.value||"").replace(/\s+/g,"")); });
+  cvReset();
+
+  /* =========================================================
+     SLIDE 11 — LIVE postfix evaluator (animated evaluatePostfix)
+  ========================================================= */
+  const evExpr=document.getElementById("evExpr"), evPostfix=document.getElementById("evPostfix"),
+        evScan=document.getElementById("evScan"), evStack=document.getElementById("evStack"),
+        evLog=document.getElementById("evLog"), evResult=document.getElementById("evResult"),
+        evStatus=document.getElementById("evStatus"), evSpeed=document.getElementById("evSpeed");
+  let evRunning=false, evTimer=null;
+
+  function evLogLine(html, cls){ const d=document.createElement("div"); if(cls)d.className=cls; d.innerHTML=html; evLog.appendChild(d); evLog.scrollTop=evLog.scrollHeight; }
+  function evRenderStack(stk, hi){
+    evStack.innerHTML = stk.length ? stk.map((v,i)=>`<span style="min-width:44px;text-align:center;padding:7px 11px;border-radius:6px;background:${i===stk.length-1&&hi?'rgba(130,238,253,.35)':'rgba(70,200,225,.16)'};border:1px solid rgba(130,238,253,.6);color:#fff;font-family:'Cascadia Code',monospace;font-weight:700">${v}</span>`).join("")
+      : `<span style="color:var(--soft);font-family:'Cascadia Code',monospace">(empty)</span>`;
+  }
+  function perform(op,a,b){ return op==='+'?a+b: op==='-'?a-b: op==='*'?a*b: a/b; }
+  function evStop(){ evRunning=false; if(evTimer){clearTimeout(evTimer);evTimer=null;} const b=document.getElementById("evRun"); if(b)b.disabled=false; }
+  function evReset(){ evStop(); evLog.innerHTML=""; evPostfix.textContent=""; evScan.textContent=""; evResult.textContent="—"; evResult.style.color="var(--muted)"; evRenderStack([],false); evStatus.textContent="idle"; evStatus.className="tag blue"; }
+  async function evEvaluate(infix){
+    if(evRunning) return;
+    evReset(); evRunning=true; document.getElementById("evRun").disabled=true;
+    evStatus.textContent="evaluating…"; evStatus.className="tag blue";
+    const post=toPostfix(infix); evPostfix.textContent=post;
+    const delay=()=>new Promise(r=>evTimer=setTimeout(r,parseInt(evSpeed.value)));
+    let stack=[];
+    evLogLine(`<span class="ev-elect">evaluate "${infix}"  (postfix: ${post})</span>`,"ev-elect");
+    for(let i=0;i<post.length;i++){
+      if(!evRunning) return;
+      const ch=post[i];
+      evScan.innerHTML=[...post].map((c,j)=>`<span style="color:${j===i?'#82EEFD':j<i?'#6f7aa8':'#fff'}">${c}</span>`).join("");
+      if(isDigit(ch)){ stack.push(ch.charCodeAt(0)-48); evLogLine(`push ${ch}`,"ev-ok"); }
+      else if(isOp(ch)){
+        const b=stack.pop(), a=stack.pop(), r=perform(ch,a,b);
+        stack.push(r); evLogLine(`'${ch}': pop ${b} &amp; ${a} → push ${a}${ch}${b} = <b>${r}</b>`,"ev-sys");
+      }
+      evRenderStack(stack,true); await delay(); if(!evRunning) return;
+    }
+    evScan.innerHTML=[...post].map(c=>`<span style="color:#6f7aa8">${c}</span>`).join("");
+    const ans=stack.length?stack[stack.length-1]:NaN;
+    evResult.textContent=`${infix} = ${ans}`; evResult.style.color="var(--green)";
+    evLogLine(`<span class="ev-ok">result = ${ans}</span>`,"ev-ok");
+    evStatus.textContent="done ✓"; evStatus.className="tag fix"; evStop();
+  }
+  document.getElementById("evRun").addEventListener("click", ()=>evEvaluate((evExpr.value||"").replace(/\s+/g,"")));
+  document.getElementById("evEx1").addEventListener("click", ()=>{evExpr.value="((1+2)*3-4)/2"; evEvaluate("((1+2)*3-4)/2");});
+  document.getElementById("evReset").addEventListener("click", evReset);
+  evExpr.addEventListener("keydown", e=>{ if(e.key==="Enter") evEvaluate((evExpr.value||"").replace(/\s+/g,"")); });
+  evReset();
+
+  /* ===== C++ CODE INJECTION (placeholder-protected highlighter) ===== */
+  function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function hiCode(code){
+    let e=esc(code); const strs=[];
+    e=e.replace(/(&quot;[^&]*?&quot;|"[^"]*"|'[^']*')/g, m=>{strs.push(m);return `\u0001STR${strs.length-1}END\u0001`;});
+    e=e.replace(/\b(int|double|bool|void|char|class|public|private|const|return|if|else|for|while|this|std|string|size_t)\b/g,'<span class="kw">$1</span>');
+    e=e.replace(/\b(toPostfix|evaluatePostfix|precedence|isOperator|isdigit|push|pop|peek|isEmpty|performOperation)\b/g,'<span class="fn">$1</span>');
+    e=e.replace(/\b(\d+\.?\d*)\b/g,'<span class="num">$1</span>');
+    e=e.replace(/\u0001STR(\d+)END\u0001/g,(_,i)=>`<span class="str">${strs[+i]}</span>`);
+    return e;
+  }
+  function hi(raw){
+    return raw.split("\n").map(line=>{
+      let mark="";
+      if(/\/\/\s*<<KEY>>/.test(line)){ mark="hl"; line=line.replace(/\/\/\s*<<KEY>>\s*/,"// ★ "); }
+      const ci=line.indexOf("//");
+      let html;
+      if(ci>=0) html=hiCode(line.slice(0,ci))+`<span class="cm">${esc(line.slice(ci))}</span>`;
+      else if(/^\s*#/.test(line)) html=`<span class="kw">${esc(line)}</span>`;
+      else html=hiCode(line);
+      return mark?`<span class="${mark}">${html}</span>`:html;
+    }).join("\n");
+  }
+
+  const CALC_CODE = `// Calculator.cpp — infix→postfix, then evaluate
+std::string Calculator::toPostfix(const std::string& infix) const {
+  LinkedStack<char> operatorStack;
+  std::string postfix = "";
+  for (size_t i = 0; i < infix.length(); i++) {
+    char ch = infix[i];
+    if (std::isdigit((unsigned char)ch))      // <<KEY>> real digit test
+      postfix += ch;                          // operand → output
+    else if (ch == '(') operatorStack.push(ch);
+    else if (isOperator(ch)) {
+      while (!operatorStack.isEmpty() && operatorStack.peek() != '(' &&
+             precedence(ch) <= precedence(operatorStack.peek())) {
+        postfix += operatorStack.peek();
+        operatorStack.pop();
+      }
+      operatorStack.push(ch);
+    } else if (ch == ')') {
+      while (!operatorStack.isEmpty() && operatorStack.peek() != '(') {
+        postfix += operatorStack.peek(); operatorStack.pop();
+      }
+      if (!operatorStack.isEmpty()) operatorStack.pop();  // drop '('
+    }
+  }
+  while (!operatorStack.isEmpty()) { postfix += operatorStack.peek(); operatorStack.pop(); }
+  return postfix;
+}
+
+double Calculator::evaluatePostfix(const std::string& postfix) const {
+  LinkedStack<double> valueStack;
+  for (size_t i = 0; i < postfix.length(); i++) {
+    char ch = postfix[i];
+    if (std::isdigit((unsigned char)ch))
+      valueStack.push(ch - '0');              // <<KEY>> char digit → value
+    else if (isOperator(ch)) {
+      double op2 = valueStack.peek(); valueStack.pop();
+      double op1 = valueStack.peek(); valueStack.pop();
+      valueStack.push(performOperation(ch, op1, op2));
+    }
+  }
+  return valueStack.peek();                    // the result
+}`;
+
+  document.getElementById("codeCalc").innerHTML = hi(CALC_CODE);
+
+  /* init last */
+  go(0);
+  progressBar.style.width = `${(1 / slides.length) * 100}%`;
+  </script>
+
+</body>
+</html>
